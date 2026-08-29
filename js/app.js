@@ -367,7 +367,7 @@ async function abrirCarta(id) {
   const body = $('#carta-body');
   cartaAbierta = null;
   body.innerHTML = '<p class="placeholder"><span class="spinner"></span> Cargando carta…</p>';
-  sheet.hidden = false;
+  abrirHoja();
 
   try {
     const carta = await api.getCard(store.get().lang, id);
@@ -380,9 +380,115 @@ async function abrirCarta(id) {
   }
 }
 
-function cerrarCarta() {
-  $('#carta-sheet').hidden = true;
+/* La hoja de la ficha se puede cerrar de cinco maneras, porque en una ficha
+   larga las de antes (el botón del final y la franja de fondo de arriba)
+   quedaban fuera de la pantalla en cuanto empezabas a leer:
+     · la ✕ de la barra superior, que va pegada y siempre se ve
+     · arrastrando esa barra hacia abajo, como una hoja de iOS
+     · tocando el fondo oscuro
+     · el botón «Cerrar» del final de la ficha
+     · el gesto de volver atrás del teléfono, y Escape con teclado */
+
+let scrollFondo = 0;
+let hojaEnHistorial = false;
+
+/**
+ * Cuántos `popstate` provocados por nosotros mismos están de camino. Al cerrar
+ * la hoja consumimos con `history.back()` la entrada que añadimos al abrirla,
+ * pero ese aviso llega un instante después: si mientras tanto se ha abierto
+ * otra carta, sin este contador el aviso la cerraría de golpe.
+ */
+let popsPropios = 0;
+
+/** Congela la página de detrás para que no se mueva bajo la hoja. */
+function bloquearFondo() {
+  scrollFondo = window.scrollY;
+  document.body.style.position = 'fixed';
+  document.body.style.top = `-${scrollFondo}px`;
+  document.body.style.width = '100%';
+}
+
+function desbloquearFondo() {
+  document.body.style.position = '';
+  document.body.style.top = '';
+  document.body.style.width = '';
+  window.scrollTo(0, scrollFondo);
+}
+
+function abrirHoja() {
+  const sheet = $('#carta-sheet');
+  const cuerpo = sheet.querySelector('.sheet-body');
+  cuerpo.style.transform = '';
+  cuerpo.classList.remove('is-dragging');
+  cuerpo.scrollTop = 0;
+  sheet.hidden = false;
+  bloquearFondo();
+
+  // Una entrada de historial propia: así el gesto de volver atrás cierra la
+  // ficha en vez de sacarte de la app.
+  if (!hojaEnHistorial) {
+    history.pushState({ hoja: 'carta' }, '');
+    hojaEnHistorial = true;
+  }
+}
+
+function cerrarCarta(desdeHistorial = false) {
+  const sheet = $('#carta-sheet');
+  if (sheet.hidden) return;
+
+  const cuerpo = sheet.querySelector('.sheet-body');
+  sheet.hidden = true;
+  cuerpo.style.transform = '';
+  cuerpo.classList.remove('is-dragging');
   cartaAbierta = null;
+  desbloquearFondo();
+
+  const habiaEntrada = hojaEnHistorial;
+  hojaEnHistorial = false;
+  // Si cerramos nosotros, hay que consumir la entrada que añadimos al abrir;
+  // si venimos del propio historial, ya está consumida.
+  if (habiaEntrada && !desdeHistorial) {
+    popsPropios++;
+    history.back();
+  }
+}
+
+/** Arrastrar la barra superior hacia abajo cierra la hoja, como en iOS. */
+function wireArrastreHoja() {
+  const sheet = $('#carta-sheet');
+  const cuerpo = sheet.querySelector('.sheet-body');
+  const barra = sheet.querySelector('.sheet-grab');
+  let inicioY = null;
+  let recorrido = 0;
+
+  barra.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    inicioY = e.clientY;
+    recorrido = 0;
+    cuerpo.classList.add('is-dragging');
+    barra.setPointerCapture(e.pointerId);
+  });
+
+  barra.addEventListener('pointermove', (e) => {
+    if (inicioY === null) return;
+    // Solo hacia abajo: tirar hacia arriba no debe despegar la hoja.
+    recorrido = Math.max(0, e.clientY - inicioY);
+    cuerpo.style.transform = `translateY(${recorrido}px)`;
+  });
+
+  const soltar = () => {
+    if (inicioY === null) return;
+    inicioY = null;
+    cuerpo.classList.remove('is-dragging');
+    // Un tercio de la hoja, o 110px: en una ficha corta no hay recorrido para
+    // exigir una distancia fija grande.
+    const umbral = Math.min(110, cuerpo.offsetHeight / 3);
+    if (recorrido > umbral) cerrarCarta();
+    else cuerpo.style.transform = '';
+  };
+
+  barra.addEventListener('pointerup', soltar);
+  barra.addEventListener('pointercancel', soltar);
 }
 
 /** Variantes que tiene esta carta; si el dato falta, al menos la normal. */
@@ -792,13 +898,22 @@ function wireEvents() {
     location.reload();
   });
 
-  // Cerrar la ficha: fondo, botón de cerrar y la tecla Escape.
+  // Cerrar la ficha: fondo, botones de cerrar, arrastre, Escape y volver atrás.
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-close-carta]')) cerrarCarta();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#carta-sheet').hidden) cerrarCarta();
   });
+  window.addEventListener('popstate', () => {
+    // Un aviso que hemos provocado nosotros al cerrar ya está atendido.
+    if (popsPropios > 0) {
+      popsPropios--;
+      return;
+    }
+    if (!$('#carta-sheet').hidden) cerrarCarta(true);
+  });
+  wireArrastreHoja();
 }
 
 init();

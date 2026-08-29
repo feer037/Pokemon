@@ -210,8 +210,11 @@
 <!-- ───────────────── Ficha de una carta ───────────────── -->
 <div id="carta-sheet" class="sheet" hidden>
   <div class="sheet-backdrop" data-close-carta></div>
-  <div class="sheet-body" role="dialog" aria-label="Ficha de la carta">
-    <div class="sheet-handle"></div>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-label="Ficha de la carta">
+    <div class="sheet-grab">
+      <div class="sheet-handle"></div>
+      <button class="sheet-close" data-close-carta aria-label="Cerrar la ficha">✕</button>
+    </div>
     <div id="carta-body"></div>
   </div>
 </div>

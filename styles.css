@@ -601,23 +601,62 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
   left: 0;
   right: 0;
   bottom: 0;
-  max-height: 92dvh;
+  max-height: 90dvh;
   overflow-y: auto;
+  /* Sin esto, al llegar al final de la ficha el gesto sigue arrastrando la
+     página de detrás. */
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 8px 16px calc(var(--safe-bottom) + 16px);
+  padding: 0 16px calc(var(--safe-bottom) + 16px);
   background: var(--bg-soft);
   border-radius: 22px 22px 0 0;
   border-top: 1px solid var(--line);
   animation: rise .22s ease;
+  transition: transform .2s ease;
+}
+
+/* La barra de arriba se queda pegada mientras la ficha scrollea: el botón de
+   cerrar tiene que estar siempre a mano, no al final de una ficha larga. */
+.sheet-grab {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  /* Sangrado negativo para tapar de lado a lado pese al padding de la hoja. */
+  margin: 0 -16px 4px;
+  padding: 10px 16px 8px;
+  background: var(--bg-soft);
+  border-radius: 22px 22px 0 0;
+  /* El arrastre lo gestionamos nosotros: que el navegador no haga scroll. */
+  touch-action: none;
 }
 
 .sheet-handle {
   width: 40px;
-  height: 4px;
-  margin: 4px auto 12px;
+  height: 5px;
+  margin: 0 auto;
   background: var(--line);
   border-radius: 999px;
 }
+
+.sheet-close {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.sheet-close:active { color: var(--text); background: var(--line); }
+
+/* Mientras se arrastra la hoja no debe animar: tiene que seguir al dedo. */
+.sheet-body.is-dragging { transition: none; }
 
 .search-inline { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 .search-inline input { flex: 1; }

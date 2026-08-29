@@ -96,6 +96,12 @@ tienes de esa colección**.
 Imagen grande, rareza, ilustrador y el número dentro de la colección (un `5/4`
 quiere decir que es una secreta: va por encima de las numeradas).
 
+Para cerrarla hay cinco caminos, porque en una ficha larga con un botón al
+final no basta: la **✕** de la barra de arriba, que va pegada y no se va aunque
+bajes; **arrastrar esa barra hacia abajo**, como cualquier hoja de iOS; tocar el
+fondo oscuro; el botón *Cerrar* del final; y el **gesto de volver atrás** del
+teléfono, que cierra la ficha en vez de sacarte de la app.
+
 Debajo, **cuántas tienes de cada variante** — normal, reverse, holo, 1.ª edición —
 con su precio al lado. Solo aparecen las variantes que esa carta tiene de verdad.
 Se cuentan por separado porque una holo puede valer veinte veces lo que la misma
