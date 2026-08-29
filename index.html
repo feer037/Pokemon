@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mi Colección Pokémon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Lleva la cuenta de las cartas Pokémon que tienes de cada colección, en español, y de cuánto valen.">
+<meta name="theme-color" content="#0c0e18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi Colección">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<!-- ───────────────── Bienvenida ───────────────── -->
+<section id="view-setup" class="view setup" hidden>
+  <div class="setup-inner">
+    <h1 class="brand">Mi Colección</h1>
+    <p class="lead">Apunta qué cartas Pokémon tienes de cada colección y mira cuánto valen. <strong>En español</strong>, con su imagen y su precio de mercado.</p>
+
+    <ul class="puntos">
+      <li><span class="ico">🎴</span><div><b>Todas las colecciones</b><p>Desde Base hasta lo último, con las cartas en castellano.</p></div></li>
+      <li><span class="ico">💶</span><div><b>Precios de Cardmarket</b><p>En euros, el mercado europeo. Se actualizan solos cada día.</p></div></li>
+      <li><span class="ico">📴</span><div><b>Sin cuentas ni claves</b><p>Tu colección se guarda en el móvil. Funciona sin conexión.</p></div></li>
+    </ul>
+
+    <div class="field">
+      <label for="setup-lang">¿En qué idioma son tus cartas?</label>
+      <select id="setup-lang"></select>
+      <p class="note">Puedes cambiarlo luego en Ajustes. Lo que marques se conserva aunque lo cambies.</p>
+    </div>
+
+    <button id="setup-go" class="primary big">Empezar</button>
+  </div>
+</section>
+
+<!-- ───────────────── App ───────────────── -->
+<main id="app" hidden>
+
+  <!-- Colecciones -->
+  <section id="view-sets" class="view">
+    <header class="topbar">
+      <h1>Colecciones</h1>
+      <button id="sets-refresh" class="ghost small">Recargar</button>
+    </header>
+    <p class="note">Toca una serie para ver sus colecciones. El número es cuántas cartas distintas tienes de cada una.</p>
+    <div id="series-list" class="series"></div>
+    <p id="series-loading" class="placeholder" hidden><span class="spinner"></span> Cargando colecciones…</p>
+    <p id="series-error" class="placeholder small error" hidden></p>
+  </section>
+
+  <!-- Una colección por dentro -->
+  <section id="view-set" class="view" hidden>
+    <header class="topbar">
+      <button id="set-back" class="ghost small">‹ Colecciones</button>
+    </header>
+
+    <div class="set-head">
+      <img id="set-logo" class="set-logo" alt="" hidden>
+      <div class="set-head-info">
+        <h1 id="set-name">…</h1>
+        <p id="set-sub" class="note"></p>
+      </div>
+    </div>
+
+    <div class="progreso">
+      <div class="progreso-barra"><span id="set-bar"></span></div>
+      <div class="progreso-datos">
+        <span id="set-progreso">0 / 0</span>
+        <span id="set-valor" class="valor">—</span>
+      </div>
+    </div>
+
+    <div class="set-mandos">
+      <div class="segmented" id="set-filtro">
+        <button data-value="todas" class="is-active">Todas</button>
+        <button data-value="tengo">Las que tengo</button>
+        <button data-value="faltan">Me faltan</button>
+      </div>
+      <label class="switch-inline">
+        <input id="set-rapido" type="checkbox">
+        <span>Marcar rápido</span>
+      </label>
+    </div>
+    <p class="note" id="set-rapido-nota" hidden>Modo rápido: cada toque marca o desmarca la carta. Toca el ⓘ de la esquina para abrir su ficha.</p>
+
+    <div id="set-grid" class="cartas"></div>
+    <p id="set-loading" class="placeholder" hidden><span class="spinner"></span> Cargando cartas…</p>
+    <p id="set-vacio" class="placeholder small" hidden>Aquí no hay nada con este filtro.</p>
+  </section>
+
+  <!-- Mi colección -->
+  <section id="view-mia" class="view" hidden>
+    <header class="topbar">
+      <h1>Mi colección</h1>
+      <button id="mia-precios" class="ghost small">Actualizar precios</button>
+    </header>
+
+    <div class="stats">
+      <div class="stat"><b id="stat-valor">0 €</b><span>Valor estimado</span></div>
+      <div class="stat"><b id="stat-unidades">0</b><span>Cartas</span></div>
+      <div class="stat"><b id="stat-distintas">0</b><span>Distintas</span></div>
+      <div class="stat"><b id="stat-sets">0</b><span>Colecciones</span></div>
+    </div>
+
+    <p id="mia-aviso" class="note aviso" hidden></p>
+    <div id="mia-progreso" class="progreso-precios" hidden>
+      <div class="progreso-barra"><span id="precios-bar"></span></div>
+      <div class="progreso-datos">
+        <span id="precios-texto">Actualizando precios…</span>
+        <button id="precios-cancelar" class="ghost small">Parar</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="mia-orden">Ordenar por</label>
+      <select id="mia-orden">
+        <option value="valor">Valor (de más a menos)</option>
+        <option value="reciente">Añadidas hace poco</option>
+        <option value="nombre">Nombre</option>
+        <option value="set">Colección</option>
+      </select>
+    </div>
+
+    <div id="mia-list" class="filas"></div>
+    <p id="mia-empty" class="placeholder small">
+      Todavía no has apuntado nada. Ve a <strong>Colecciones</strong>, abre una y marca las cartas que tengas.
+    </p>
+  </section>
+
+  <!-- Buscar -->
+  <section id="view-buscar" class="view" hidden>
+    <header class="topbar"><h1>Buscar</h1></header>
+    <p class="note">Busca una carta por su nombre en español. Útil cuando sabes qué carta es pero no de qué colección.</p>
+    <form id="buscar-form" class="search-inline">
+      <input id="buscar-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="Charizard, Pikachu, Profesor…" enterkeyhint="search">
+      <button type="submit" class="ghost small">Buscar</button>
+    </form>
+    <div id="buscar-results" class="filas"></div>
+    <p id="buscar-loading" class="placeholder" hidden><span class="spinner"></span> Buscando…</p>
+    <p id="buscar-vacio" class="placeholder small" hidden>Ninguna carta con ese nombre.</p>
+  </section>
+
+  <!-- Ajustes -->
+  <section id="view-ajustes" class="view" hidden>
+    <header class="topbar"><h1>Ajustes</h1></header>
+
+    <div class="panel">
+      <h2>Idioma de las cartas</h2>
+      <p class="note">El idioma en el que quieres ver nombres e imágenes. Tu colección no se pierde al cambiarlo: las cartas tienen el mismo identificador en todos los idiomas.</p>
+      <select id="ajustes-lang"></select>
+    </div>
+
+    <div class="panel">
+      <h2>Precio de referencia</h2>
+      <p class="note" id="ref-nota"></p>
+      <select id="ajustes-ref"></select>
+    </div>
+
+    <div class="panel">
+      <h2>Precios</h2>
+      <p class="note">Se guardan en el móvil y se dan por viejos a las 24 horas. Puedes forzar que se vuelvan a pedir todos.</p>
+      <div class="row-buttons">
+        <button id="ajustes-precios" class="ghost small">Actualizar todos ahora</button>
+        <button id="ajustes-olvidar" class="ghost small">Olvidar los guardados</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Copia de seguridad</h2>
+      <p class="note">Tu colección vive solo en este teléfono: si borras los datos de Safari o cambias de móvil, se pierde. Copia este texto y guárdalo donde quieras.</p>
+      <div class="row-buttons">
+        <button id="backup-copy" class="ghost small">Copiar copia</button>
+        <button id="backup-show" class="ghost small">Ver / pegar</button>
+      </div>
+      <div id="backup-box" hidden>
+        <textarea id="backup-text" rows="6" spellcheck="false"
+                  placeholder="Aquí aparece tu copia. También puedes pegar una copia antigua y pulsar Restaurar."></textarea>
+        <button id="backup-restore" class="ghost small">Restaurar desde este texto</button>
+      </div>
+    </div>
+
+    <div class="panel danger">
+      <h2>Zona peligrosa</h2>
+      <button id="reset-all" class="ghost danger">Borrar toda mi colección</button>
+    </div>
+
+    <p class="version">
+      v<span id="app-version">1</span> · Cartas de
+      <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a> ·
+      Precios de <a href="https://www.cardmarket.com/es/Pokemon" target="_blank" rel="noopener">Cardmarket</a>
+    </p>
+  </section>
+
+  <!-- Tab bar -->
+  <nav class="tabs">
+    <button class="tab is-active" data-view="sets"><span class="ico">📚</span><span>Colecciones</span></button>
+    <button class="tab" data-view="mia"><span class="ico">🎴</span><span>Mi colección</span><span class="tab-count" id="count-mia" hidden></span></button>
+    <button class="tab" data-view="buscar"><span class="ico">🔍</span><span>Buscar</span></button>
+    <button class="tab" data-view="ajustes"><span class="ico">⚙</span><span>Ajustes</span></button>
+  </nav>
+</main>
+
+<!-- ───────────────── Ficha de una carta ───────────────── -->
+<div id="carta-sheet" class="sheet" hidden>
+  <div class="sheet-backdrop" data-close-carta></div>
+  <div class="sheet-body" role="dialog" aria-label="Ficha de la carta">
+    <div class="sheet-handle"></div>
+    <div id="carta-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
