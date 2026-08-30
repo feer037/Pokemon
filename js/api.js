@@ -94,6 +94,18 @@ export const buscarCartas = (lang, nombre, page = 1) =>
     'pagination:itemsPerPage': 60,
   });
 
+/**
+ * Cuántas cartas de una rareza concreta tiene una colección.
+ *
+ * Es la mitad exacta del cálculo de probabilidades: la tasa por rareza es una
+ * estimación, pero "cuántas Raras Dobles hay en este set" es un dato duro. El
+ * motor de filtros de TCGdex acepta claves anidadas (`set.id`) y combina varios
+ * filtros, así que sale en una sola petición.
+ */
+export const contarPorRareza = (lang, setId, rareza) =>
+  get(lang, '/cards', { 'set.id': `eq:${setId}`, rarity: `eq:${rareza}` })
+    .then((cartas) => (Array.isArray(cartas) ? cartas.length : 0));
+
 /* ──────────────────────────────── imágenes ────────────────────────────── */
 
 // Las URLs de TCGdex vienen sin extensión a propósito: se elige al construirla.

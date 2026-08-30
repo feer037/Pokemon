@@ -9,7 +9,7 @@
 //     enseñaría precios viejos teniendo conexión; así, sin conexión, al menos
 //     se puede seguir mirando la colección.
 
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const SHELL_CACHE = `pokecoleccion-shell-${VERSION}`;
 const IMAGE_CACHE = 'pokecoleccion-images';
 const API_CACHE = 'pokecoleccion-api';
@@ -25,6 +25,8 @@ const SHELL = [
   './js/api.js',
   './js/store.js',
   './js/precios.js',
+  './js/probabilidad.js',
+  './js/rarezas.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

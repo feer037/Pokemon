@@ -1,8 +1,9 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as precios from './precios.js';
+import * as prob from './probabilidad.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -29,6 +30,9 @@ const escape = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => (
 ));
 
 const euros = api.formatoEuros;
+
+/** "1 carta" / "12 cartas": el "(s)" queda de formulario. */
+const plural = (n, singular, plural_) => `${n} ${n === 1 ? singular : plural_}`;
 
 function showView(name) {
   $$('#app > .view').forEach((v) => { v.hidden = v.id !== `view-${name}`; });
@@ -274,7 +278,7 @@ function actualizarProgresoSet() {
   $('#set-valor').textContent = entradas.length
     ? `${euros(valor)}${faltan ? ' +' : ''}`
     : '—';
-  $('#set-valor').title = faltan ? `${faltan} carta(s) sin precio conocido` : '';
+  $('#set-valor').title = faltan ? `${plural(faltan, 'carta', 'cartas')} sin precio conocido` : '';
 }
 
 function cartasFiltradas() {
@@ -553,6 +557,9 @@ function renderCarta(carta) {
         <h3>¿Cuántas tienes?</h3>
         <div class="variantes">${filasVariantes}</div>
 
+        <h3>¿Sale en un sobre?</h3>
+        <div class="probabilidad"><p class="note"><span class="spinner"></span> Calculando…</p></div>
+
         <h3>Precio en Cardmarket</h3>
         ${cm
           ? `<div class="cifras">${cifras}</div>
@@ -567,6 +574,8 @@ function renderCarta(carta) {
         </div>
       </div>
     </div>`;
+
+  pintarProbabilidad(carta);
 
   body.querySelectorAll('.variante').forEach((fila) => {
     const variante = fila.dataset.variante;
@@ -594,6 +603,80 @@ function renderCarta(carta) {
     fila.querySelector('.mas').addEventListener('click', () => cambiar(1));
     fila.querySelector('.menos').addEventListener('click', () => cambiar(-1));
   });
+}
+
+/**
+ * Rellena el bloque de probabilidad. Va aparte y en segundo plano porque
+ * necesita dos datos más (la colección entera y cuántas cartas comparten
+ * rareza) y no merece la pena retrasar la ficha por ellos.
+ */
+async function pintarProbabilidad(carta) {
+  const caja = $('#carta-body .probabilidad');
+  if (!caja || !carta.set?.id) return;
+
+  const lang = store.get().lang;
+  let resultado;
+  let mismaRareza = 0;
+  let cardCount;
+
+  try {
+    const [set, cuantas] = await Promise.all([
+      api.getSet(lang, carta.set.id),
+      api.contarPorRareza(lang, carta.set.id, carta.rarity),
+    ]);
+    cardCount = set.cardCount;
+    mismaRareza = cuantas;
+    resultado = prob.calcular({
+      rareza: carta.rarity,
+      mismaRareza: cuantas,
+      cardCount: set.cardCount,
+      tieneReverse: Boolean(carta.variants?.reverse),
+    });
+  } catch {
+    // Mientras se esperaba puede haberse cerrado la ficha o abierto otra carta.
+    if (cartaAbierta?.id === carta.id) {
+      caja.innerHTML = '<p class="note">Ahora mismo no se ha podido calcular. Vuelve a abrir la ficha.</p>';
+    }
+    return;
+  }
+
+  if (cartaAbierta?.id !== carta.id) return;
+
+  if (resultado?.fueraDeSobre) {
+    caja.innerHTML = '<p class="note">Esta carta no sale de sobres: es una promo (regalo, torneo, caja especial…).</p>';
+    return;
+  }
+
+  if (!resultado) {
+    caja.innerHTML = '<p class="note">No hay forma honesta de estimarlo para esta rareza, así que mejor no inventar un número.</p>';
+    return;
+  }
+
+  const nivel = prob.dificultad(resultado.unoDeCada);
+  const vias = resultado.vias
+    .map((v) => `<li><span>${escape(v.nombre)}</span><b>${prob.formatoPorcentaje(v.p)}</b></li>`)
+    .join('');
+
+  caja.innerHTML = `
+    <div class="prob-cabecera">
+      <b class="prob-cifra">${escape(prob.formatoUnoDeCada(resultado.unoDeCada))}</b>
+      <span class="prob-nivel is-${nivel.clase}">${escape(nivel.texto)}</span>
+    </div>
+    <p class="note">
+      ${prob.formatoPorcentaje(resultado.p)} por sobre. Para llegar a un 50 % de posibilidades
+      de tenerla harían falta unos <b>${Math.ceil(resultado.sobresPara50)}</b> sobres.
+    </p>
+    <ul class="prob-vias">${vias}</ul>
+    <p class="note">
+      En esta colección hay <b>${mismaRareza}</b> ${mismaRareza === 1 ? 'carta' : 'cartas'} de rareza ${escape(carta.rarity)}${
+        cardCount?.reverse ? ` y <b>${cardCount.reverse}</b> con versión reverse` : ''}.
+      ${resultado.nota ? escape(resultado.nota) : ''}
+    </p>
+    <p class="note aviso">
+      Es una estimación: The Pokémon Company no publica las probabilidades de los sobres.
+      El reparto por rareza sale de recuentos de la comunidad (miles de sobres abiertos);
+      cuántas cartas comparten rareza sí es un dato exacto.
+    </p>`;
 }
 
 /** Deja la rejilla de la colección al día tras tocar cantidades en la ficha. */
@@ -625,10 +708,10 @@ function renderMia() {
   const aviso = $('#mia-aviso');
   const pendientes = precios.pendientes().length;
   if (faltan) {
-    aviso.textContent = `${faltan} carta(s) sin precio conocido: no suman al total.`;
+    aviso.textContent = `${plural(faltan, 'carta', 'cartas')} sin precio conocido: no suman al total.`;
     aviso.hidden = false;
   } else if (pendientes) {
-    aviso.textContent = `${pendientes} carta(s) con el precio sin comprobar hoy. Toca «Actualizar precios».`;
+    aviso.textContent = `${plural(pendientes, 'carta', 'cartas')} con el precio sin comprobar hoy. Toca «Actualizar precios».`;
     aviso.hidden = false;
   } else {
     aviso.hidden = true;
@@ -712,7 +795,7 @@ async function actualizarPrecios(todos = false) {
     renderMia();
     actualizarProgresoSet();
     if (res.cancelado) toast('Actualización parada.');
-    else if (res.fallos) toast(`Precios listos. ${res.fallos} carta(s) no se pudieron consultar.`);
+    else if (res.fallos) toast(`Precios listos. ${plural(res.fallos, 'carta', 'cartas')} no se pudieron consultar.`);
     else toast('Precios actualizados.');
   } catch (e) {
     caja.hidden = true;

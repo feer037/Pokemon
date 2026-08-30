@@ -511,6 +511,41 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 .stepper button:active { background: var(--accent); border-color: var(--accent); }
 .stepper output { min-width: 30px; text-align: center; font-size: 16px; font-weight: 700; }
 
+/* ───────────────────────── probabilidad en sobre ────────────────────── */
+
+.prob-cabecera { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prob-cifra { font-size: 18px; font-weight: 800; }
+
+.prob-nivel {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid;
+}
+
+.prob-nivel.is-facil { color: #8effc1; border-color: rgba(74, 222, 128, .5); background: rgba(74, 222, 128, .12); }
+.prob-nivel.is-normal { color: #ffd97a; border-color: rgba(247, 181, 0, .5); background: rgba(247, 181, 0, .12); }
+.prob-nivel.is-dificil { color: #ffb37a; border-color: rgba(255, 140, 60, .5); background: rgba(255, 140, 60, .12); }
+.prob-nivel.is-muy-dificil { color: #ffb4b4; border-color: rgba(255, 90, 90, .5); background: rgba(255, 90, 90, .12); }
+
+.prob-vias { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
+
+.prob-vias li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.prob-vias b { color: var(--text); font-size: 14px; }
+
 .cifras { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .cifra {

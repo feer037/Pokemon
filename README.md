@@ -110,6 +110,56 @@ carta en normal, y meterlas en el mismo saco haría que el total no valiera nada
 Y las cifras de Cardmarket: tendencia, media de 30 días, media histórica y mínimo.
 La que se usa para valorar va resaltada.
 
+### ¿Sale en un sobre?
+
+Cada ficha estima cada cuántos sobres toca **esa carta en concreto**: «1 de cada 84
+sobres», con una etiqueta de dificultad, el desglose de por dónde puede salirte
+(el hueco de su rareza, el de reverse) y cuántos sobres harían falta para tenerla
+con un 50 % de probabilidad.
+
+**Es una estimación, y conviene saber por qué.** The Pokémon Company **no publica
+las probabilidades** de los sobres físicos: no existe el dato oficial. Lo que hay
+son recuentos de la comunidad — tiendas y coleccionistas que abren miles de sobres
+y publican lo que sale. La app lo dice en cada ficha, no lo esconde.
+
+El cálculo tiene dos mitades, y solo una es estimada:
+
+```
+P(esta carta) = P(que el sobre traiga esa rareza) ÷ (cartas de esa rareza en la colección)
+                └── estimado, de muestreos                └── dato exacto, de TCGdex
+```
+
+La segunda mitad se pregunta a TCGdex en el momento (cuántas Raras Dobles tiene
+ese set concreto), así que no depende de ninguna suposición. La primera sale de
+muestreos publicados de la era Escarlata y Púrpura — entre ellos el de 1.728
+sobres de TCGplayer: Rara Ilustración 7,52 %, Rara Ilustración Especial 3,01 %,
+Rara Híper 1,85 %; 1 de cada 7 para las Raras Dobles y 1 de cada 15 para las
+Ultra Raras.
+
+Es el mismo método con el que las propias tiendas publican el dato de «una carta
+concreta», y sale lo mismo: para una Ultra Rara de Escarlata y Púrpura, ellos
+publican 1 de cada 309 sobres y la app calcula 1 de cada 313. Esa coincidencia es
+la comprobación de que el modelo reproduce lo publicado.
+
+Detalles de cómo se modela el sobre:
+
+- **Un sobre moderno** son 4 comunes, 3 infrecuentes, 1 reverse, 1 rara garantizada
+  y una energía. Los anteriores a que existiera el reverse (2002) llevaban 7
+  comunes y ninguna reverse. Que una colección tenga reverse o no **no se supone
+  por la fecha**: se mira su recuento real en TCGdex.
+- Las cartas de un sobre no se repiten, así que para comunes e infrecuentes la
+  probabilidad es huecos ÷ cartas de esa rareza, sin más vueltas.
+- Una carta con versión reverse suma también esa vía, y el desglose lo enseña por
+  separado.
+- **Las promos dicen que no salen de sobres** en vez de dar un número: vienen de
+  regalos, torneos y cajas especiales.
+- Si la rareza no está en la tabla, la app lo dice y **no se inventa una tasa**;
+  como mucho cuenta el hueco de reverse.
+
+Las tasas son medias de la era, no de cada colección: un set concreto puede ir algo
+mejor o peor. Sirven para decidir si una carta es fácil o imposible, no para
+apostar.
+
 ### Mi colección
 
 El resumen: valor estimado, cuántas cartas tienes en total, cuántas distintas y en
@@ -141,6 +191,8 @@ styles.css          Estilos; respeta las safe areas del iPhone
 js/api.js           Llamadas a TCGdex, URLs de imagen y cálculo del precio de cada variante
 js/store.js         Estado en localStorage: colección, precios guardados y copia de seguridad
 js/precios.js       Actualización de precios en bloque, con cola y reintentos
+js/probabilidad.js  Estimación de cada cuántos sobres sale una carta
+js/rarezas.js       Nombres de rareza en los 6 idiomas en los que TCGdex los traduce (generado)
 js/app.js           Interfaz y eventos
 sw.js               Service worker: instalable y caché offline
 manifest.webmanifest
@@ -170,6 +222,9 @@ del navegador y no sale del teléfono. Si borras los datos del sitio, se borra t
 ## Datos
 
 Cartas e imágenes de [TCGdex](https://tcgdex.dev/), bajo licencia abierta.
+Las tasas por rareza que usa la estimación de sobres vienen de muestreos públicos
+de la comunidad, principalmente el de 1.728 sobres publicado por
+[TCGplayer](https://www.tcgplayer.com/); no son datos oficiales.
 Precios de [Cardmarket](https://www.cardmarket.com/es/Pokemon) y
 [TCGplayer](https://www.tcgplayer.com/) a través de TCGdex.
 Pokémon y las cartas del JCC son marcas de Nintendo, Creatures Inc. y GAME FREAK inc.
