@@ -21,7 +21,17 @@ const DEFAULTS = {
   // cardId -> { pricing, at }  — copia de los precios, para poder ver el valor
   // de la colección sin conexión y sin repreguntar en cada arranque.
   precios: {},
+
+  // cardId -> [{ fecha: 'YYYY-MM-DD', trend, avg, low, avg30, 'trend-holo', … }]
+  // Un punto por día, de las cartas que tienes. Es la única fuente de un
+  // histórico real: Cardmarket no ofrece gráfica pública y gratuita, así que
+  // la única forma honesta de tener una es ir guardando lo que la propia app
+  // ya consulta. Empieza vacío el día que instalas la app y crece sola.
+  historial: {},
 };
+
+/** Cuántos días de histórico se guardan por carta, para no crecer sin límite. */
+const HISTORIAL_DIAS = 180;
 
 const vaciasVariantes = () => ({ normal: 0, reverse: 0, holo: 0, firstEdition: 0 });
 
@@ -41,6 +51,7 @@ function hydrate(parsed) {
   const next = { ...base, ...parsed };
   next.cartas = parsed?.cartas && typeof parsed.cartas === 'object' ? parsed.cartas : {};
   next.precios = parsed?.precios && typeof parsed.precios === 'object' ? parsed.precios : {};
+  next.historial = parsed?.historial && typeof parsed.historial === 'object' ? parsed.historial : {};
   for (const carta of Object.values(next.cartas)) {
     carta.variantes = { ...vaciasVariantes(), ...(carta.variantes || {}) };
   }
@@ -95,6 +106,11 @@ export function setVariante(carta, variante, cantidad) {
     setId: carta.setId ?? carta.set?.id ?? null,
     setName: carta.setName ?? carta.set?.name ?? '',
     rarity: carta.rarity ?? '',
+    // El idioma en el que existe esta carta en concreto. Casi siempre es el
+    // idioma activo, pero una carta de un set con huecos puede haberse
+    // mostrado en otro idioma de respaldo; hay que recordarlo para poder
+    // volver a pedirla (precio, ficha) sin que TCGdex responda un 404.
+    lang: carta.lang || state.lang,
     variantes: vaciasVariantes(),
     at: Date.now(),
   };
@@ -106,7 +122,7 @@ export function setVariante(carta, variante, cantidad) {
   if (carta.rarity && !entrada.rarity) entrada.rarity = carta.rarity;
   if (carta.image && !entrada.image) entrada.image = carta.image;
 
-  if (total(entrada) === 0) delete state.cartas[id];
+  if (total(entrada) === 0) { delete state.cartas[id]; delete state.historial[id]; }
   else state.cartas[id] = entrada;
 
   persist();
@@ -117,6 +133,7 @@ export function setVariante(carta, variante, cantidad) {
 export function alternar(carta) {
   if (tengo(carta.id)) {
     delete state.cartas[carta.id];
+    delete state.historial[carta.id];
     persist();
     return false;
   }
@@ -148,6 +165,7 @@ export const setsConCartas = () => {
 
 export function borrarCarta(id) {
   delete state.cartas[id];
+  delete state.historial[id];
   persist();
 }
 
@@ -157,7 +175,55 @@ export const getPrecio = (id) => state.precios[id] || null;
 
 export function setPrecio(id, pricing) {
   state.precios[id] = { pricing: pricing || null, at: Date.now() };
+  registrarHistorial(id, pricing);
   persist();
+}
+
+/* ──────────────────────────── histórico de precio ─────────────────────── */
+
+/**
+ * Guarda un punto del día de hoy con el precio de Cardmarket, si la carta es
+ * de tu colección. Solo se registra lo que ya tienes: el histórico es una
+ * propiedad de tu colección, no una base de datos de mercado general, y así
+ * su tamaño queda acotado solo por cuántas cartas distintas coleccionas.
+ *
+ * Un solo punto por día: si abres la ficha varias veces la misma jornada, el
+ * de hoy se sustituye en vez de acumular ruido.
+ */
+function registrarHistorial(id, pricing) {
+  if (!tengo(id)) return;
+  const cm = pricing?.cardmarket;
+  if (!cm) return;
+
+  const hoy = new Date().toISOString().slice(0, 10);
+  const punto = {
+    fecha: hoy,
+    trend: cm.trend, avg: cm.avg, low: cm.low, avg30: cm.avg30,
+    'trend-holo': cm['trend-holo'], 'avg-holo': cm['avg-holo'],
+    'low-holo': cm['low-holo'], 'avg30-holo': cm['avg30-holo'],
+  };
+
+  const lista = state.historial[id] ? [...state.historial[id]] : [];
+  const idx = lista.findIndex((p) => p.fecha === hoy);
+  if (idx >= 0) lista[idx] = punto;
+  else lista.push(punto);
+
+  if (lista.length > HISTORIAL_DIAS) lista.splice(0, lista.length - HISTORIAL_DIAS);
+  state.historial[id] = lista;
+}
+
+export const getHistorial = (id) => state.historial[id] || [];
+
+/**
+ * La serie de precio de una variante, día a día, ya convertida a euros con el
+ * mismo cálculo en cascada que el precio actual (por si un día concreto le
+ * faltaba alguna cifra a Cardmarket). Se descartan los días sin precio: mejor
+ * un hueco en la gráfica que un cero que parezca que la carta no valía nada.
+ */
+export function serieVariante(id, variante, referencia = state.referencia) {
+  return getHistorial(id)
+    .map((punto) => ({ fecha: punto.fecha, precio: precioEuros({ cardmarket: punto }, variante, referencia) }))
+    .filter((punto) => punto.precio != null);
 }
 
 export const precioCaducado = (id) => {
@@ -208,8 +274,11 @@ export const exportar = () =>
   JSON.stringify({ app: 'micoleccion', version: 1, data: state }, null, 2);
 
 /**
- * Restaura una copia. Los precios no se restauran: ocupan mucho y caducan en un
- * día, así que se vuelven a pedir solos. Lo que importa es qué cartas tienes.
+ * Restaura una copia. Los precios de hoy no se restauran: ocupan mucho y
+ * caducan en un día, así que se vuelven a pedir solos. El histórico de precios
+ * sí se conserva: son datos reales que no se pueden volver a pedir una vez ha
+ * pasado el tiempo, así que perderlos al cambiar de teléfono sería perderlos
+ * para siempre.
  */
 export function importar(texto) {
   let payload;

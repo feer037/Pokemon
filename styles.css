@@ -326,10 +326,14 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 }
 
 .carta {
-  position: relative;
   margin: 0;
   cursor: pointer;
 }
+
+/* El check, el chip de idioma y el botón ⓘ se anclan a la imagen, no a la
+   figura entera: si se anclaran al <figure>, que también incluye el nombre de
+   debajo, "abajo del todo" sería debajo del nombre, no debajo de la imagen. */
+.carta-media { position: relative; }
 
 /* Sin marcar se ven apagadas: así la colección se lee de un vistazo, que es
    justo lo que se viene a mirar. */
@@ -369,6 +373,22 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
   background: var(--accent);
   border-radius: 999px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .5);
+}
+
+/* Carta mostrada en un idioma de respaldo porque TCGdex aún no la tiene en
+   español: el código de idioma avisa sin tapar la imagen entera. */
+.carta-idioma {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: #fff;
+  background: rgba(0, 0, 0, .65);
+  border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 6px;
 }
 
 .carta-info {
@@ -483,13 +503,19 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 
 .variante {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 10px 12px;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 14px;
+}
+
+.variante-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .variante-info { display: grid; gap: 1px; }
@@ -510,6 +536,30 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 
 .stepper button:active { background: var(--accent); border-color: var(--accent); }
 .stepper output { min-width: 30px; text-align: center; font-size: 16px; font-weight: 700; }
+
+/* ─────────────────────── histórico de precio ────────────────────────── */
+
+.variante-historial {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sparkline { width: 88px; height: 34px; flex: 0 0 auto; }
+
+.sparkline-linea { fill: none; stroke: var(--text-dim); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sparkline-area { stroke: none; fill: var(--text-dim); opacity: .14; }
+
+/* Sube = gana valor (bueno para quien colecciona); baja = pierde valor. */
+.variante-historial.es-subida .sparkline-linea { stroke: var(--ok); }
+.variante-historial.es-subida .sparkline-area { fill: var(--ok); }
+.variante-historial.es-bajada .sparkline-linea { stroke: var(--danger); }
+.variante-historial.es-bajada .sparkline-area { fill: var(--danger); }
+
+.variante-historial-rango { font-size: 12.5px; color: var(--text-dim); }
+.variante-historial-rango b { font-size: 13.5px; color: var(--text); }
 
 /* ───────────────────────── probabilidad en sobre ────────────────────── */
 

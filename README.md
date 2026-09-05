@@ -91,6 +91,26 @@ tienes de esa colección**.
 - **Filtros.** Todas / las que tengo / me faltan. El de *me faltan* es,
   básicamente, la lista de la compra.
 
+#### Colecciones antiguas sin foto ni nombre
+
+En sets muy antiguos (Base, Jungla, Fósil…) es fácil abrir la colección y ver
+huecos: cartas sin imagen ni nombre, como si no existieran. **No es un fallo de
+la app**: TCGdex traduce cada carta por separado y, si a una todavía no le ha
+llegado el turno en español, la omite del listado — no sale en blanco,
+directamente no aparece. La carta existe igual, solo que en otro idioma.
+
+La app lo nota (compara cuántas cartas oficiales tiene el set con cuántas ha
+recibido) y sale a buscar las que faltan en otros idiomas — inglés primero, que
+es el más completo, y si acaso francés, alemán, italiano… Si las encuentra, las
+rellena con un chip pequeño (`EN`, `FR`…) en la esquina para que se sepa que esa
+en concreto no está en español todavía, y arriba se explica de dónde ha salido
+cada una. Se pueden marcar y ver su ficha con normalidad; si algún día TCGdex la
+traduce, pasará a verse en español sola, sin que tengas que hacer nada.
+
+Si tras buscar en todos los idiomas alguna carta sigue sin aparecer, es que
+todavía no está en la base de datos de TCGdex en ningún idioma — eso sí que sería
+cuestión de esperar a que la añadan.
+
 ### La ficha de una carta
 
 Imagen grande, rareza, ilustrador y el número dentro de la colección (un `5/4`
@@ -109,6 +129,28 @@ carta en normal, y meterlas en el mismo saco haría que el total no valiera nada
 
 Y las cifras de Cardmarket: tendencia, media de 30 días, media histórica y mínimo.
 La que se usa para valorar va resaltada.
+
+### Evolución del precio
+
+Cada variante que ya tienes lleva debajo una gráfica pequeña con cómo ha ido su
+precio: verde si sube (bueno para quien colecciona), rojo si baja, con el primer
+y el último precio de la serie.
+
+**No hay ningún proveedor gratuito con histórico de Cardmarket.** Ni la propia
+TCGdex lo ofrece por API: solo da el precio de hoy, con un puñado de medias
+(1, 7 y 30 días) que tampoco son una serie temporal real. Así que en vez de
+inventar una gráfica con datos que no existen, la app **construye la suya propia**:
+cada vez que abres la ficha de una carta que ya tienes, o le tocas actualizar
+precios, se guarda un punto con la fecha de ese día. Con el tiempo de uso, la
+gráfica se va llenando sola.
+
+Por eso solo se guarda de las cartas de tu colección — no tendría sentido llevar
+un histórico de todo el catálogo — y por eso, si acabas de instalar la app o
+acabas de marcar una carta, no hay gráfica todavía: la ficha lo explica en vez
+de dejar el hueco en blanco sin decir por qué. El histórico sí se incluye en la
+copia de seguridad (a diferencia del precio de hoy, que se vuelve a pedir solo):
+son datos reales que, una vez ha pasado el tiempo, no se pueden volver a
+conseguir.
 
 ### ¿Sale en un sobre?
 

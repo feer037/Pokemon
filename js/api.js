@@ -45,13 +45,13 @@ export class ApiError extends Error {
  */
 const memo = new Map();
 
-async function get(lang, path, params = {}) {
+async function get(lang, path, params = {}, cachear = true) {
   const url = new URL(`${BASE}/${lang}${path}`);
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   }
   const key = url.toString();
-  if (memo.has(key)) return memo.get(key);
+  if (cachear && memo.has(key)) return memo.get(key);
 
   let res;
   try {
@@ -65,7 +65,7 @@ async function get(lang, path, params = {}) {
   if (!res.ok) throw new ApiError(`TCGdex devolvió un error (${res.status}).`, res.status);
 
   const data = await res.json();
-  memo.set(key, data);
+  if (cachear) memo.set(key, data);
   return data;
 }
 
@@ -80,7 +80,11 @@ export const getSerie = (lang, id) => get(lang, `/series/${encodeURIComponent(id
 
 export const getSet = (lang, id) => get(lang, `/sets/${encodeURIComponent(id)}`);
 
-export const getCard = (lang, id) => get(lang, `/cards/${encodeURIComponent(id)}`);
+// Sin caché: esta es la única llamada que trae el precio, y el precio es
+// justo lo que cambia. Cachearla dejaría "Actualizar precios" pidiendo
+// siempre la misma respuesta del día en que se abrió la app, por mucho que
+// el precio guardado hubiera caducado.
+export const getCard = (lang, id) => get(lang, `/cards/${encodeURIComponent(id)}`, {}, false);
 
 /**
  * Busca cartas por nombre. El filtro de TCGdex es "contiene", sin distinguir

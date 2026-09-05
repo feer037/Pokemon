@@ -24,7 +24,10 @@ export const cancelar = () => { cancelado = true; };
  * tumbar la actualización entera: se marca como consultada sin precio y se
  * sigue, que es mejor que quedarse a medias.
  */
-async function actualizarUna(lang, id) {
+async function actualizarUna(langActivo, id) {
+  // Una carta que se guardó desde un idioma de respaldo solo existe ahí:
+  // pedirla en el idioma activo devolvería un 404.
+  const lang = store.getCarta(id)?.lang || langActivo;
   for (let intento = 0; intento < 3; intento++) {
     try {
       const carta = await api.getCard(lang, id);
@@ -47,7 +50,8 @@ async function actualizarUna(lang, id) {
 /**
  * Actualiza los precios de las cartas indicadas.
  *
- * @param {string} lang idioma con el que consultar (los ids son los mismos)
+ * @param {string} lang idioma por defecto; una carta guardada desde un idioma
+ *   de respaldo usa el suyo propio en vez de este
  * @param {Array<string>} ids cartas a consultar
  * @param {(hechas: number, total: number) => void} onProgreso
  * @returns {Promise<{hechas: number, fallos: number, cancelado: boolean}>}

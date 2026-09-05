@@ -3,7 +3,7 @@ import * as store from './store.js';
 import * as precios from './precios.js';
 import * as prob from './probabilidad.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -65,6 +65,15 @@ function fillSelect(el, opciones, seleccionado) {
 }
 
 const opcionesIdioma = () => api.IDIOMAS.map((l) => ({ value: l.code, label: l.name }));
+const nombreIdioma = (code) => api.IDIOMAS.find((l) => l.code === code)?.name || code;
+
+/**
+ * Idiomas de respaldo para cuando a una colección le faltan cartas en el
+ * idioma activo, en el mismo orden que ya usa el selector: español y su
+ * variante latinoamericana primero, luego los idiomas que TCGdex tiene más
+ * completos.
+ */
+const idiomasRespaldo = (activo) => api.IDIOMAS.map((l) => l.code).filter((c) => c !== activo);
 
 /* ─────────────────────────────── arranque ─────────────────────────────── */
 
@@ -212,6 +221,7 @@ async function abrirSet(id) {
   $('#set-grid').innerHTML = '';
   $('#set-vacio').hidden = true;
   $('#set-loading').hidden = false;
+  $('#set-gap-nota').hidden = true;
   mostrarMandosSet(true);
   $('#set-name').textContent = 'Cargando…';
   $('#set-sub').textContent = '';
@@ -222,6 +232,7 @@ async function abrirSet(id) {
     $('#set-loading').hidden = true;
     renderSetCabecera();
     renderSetGrid();
+    completarSetSiHaceFalta(id);
   } catch (e) {
     $('#set-loading').hidden = true;
     // Sin cartas, la barra de progreso y los filtros no dicen nada: estorban.
@@ -231,11 +242,98 @@ async function abrirSet(id) {
   }
 }
 
+/**
+ * Compara números de carta ("1", "2"…) y también los que no lo son del todo
+ * ("H1", "TG04", promos): orden natural, no alfabético a secas.
+ */
+const compararLocalId = (a, b) =>
+  String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
+
+/**
+ * TCGdex traduce cada carta por separado y, si a un idioma le falta la de
+ * alguna, la omite del todo del listado — no sale en blanco, directamente no
+ * aparece. En sets antiguos (Base, Jungla, Fósil…) eso puede dejar sin foto ni
+ * nombre buena parte de la colección. La carta existe igual, solo que en otro
+ * idioma, así que se rellenan los huecos pidiéndola en los idiomas donde
+ * TCGdex sí la tiene, hasta donde se pueda.
+ */
+async function completarCartasFaltantes(setId, activo, cardsActuales, official) {
+  const presentes = new Set(cardsActuales.map((c) => c.localId));
+  const cards = [...cardsActuales];
+  const origenes = {};
+
+  for (const lang of idiomasRespaldo(activo)) {
+    if (presentes.size >= official) break;
+    let set;
+    try {
+      set = await api.getSet(lang, setId);
+    } catch {
+      continue;
+    }
+    for (const card of set.cards || []) {
+      if (presentes.has(card.localId)) continue;
+      presentes.add(card.localId);
+      cards.push({ ...card, _langOrigen: lang });
+      origenes[lang] = (origenes[lang] || 0) + 1;
+    }
+  }
+
+  cards.sort((a, b) => compararLocalId(a.localId, b.localId));
+  return { cards, origenes };
+}
+
+/**
+ * Si a la colección recién abierta le faltan cartas en el idioma activo, sale
+ * a buscarlas en segundo plano y, si aparecen, rellena la rejilla. No bloquea
+ * la primera pintada: mientras tanto se ve lo que sí hay.
+ */
+async function completarSetSiHaceFalta(setId) {
+  const set = setActual;
+  if (!set || set.id !== setId) return;
+
+  const oficial = set.cardCount?.official || 0;
+  const faltan = Math.max(0, oficial - (set.cards?.length || 0));
+  if (!faltan) return;
+
+  const nota = $('#set-gap-nota');
+  nota.hidden = false;
+  nota.textContent = `Buscando ${plural(faltan, 'carta', 'cartas')} que no están traducidas al español…`;
+
+  const activo = store.get().lang;
+  const { cards, origenes } = await completarCartasFaltantes(setId, activo, set.cards, oficial);
+  if (setActual?.id !== setId) return; // se cambió de colección mientras se buscaba
+
+  setActual.cards = cards;
+
+  const fuentes = Object.entries(origenes)
+    .map(([lang, n]) => `${plural(n, 'carta', 'cartas')} en ${nombreIdioma(lang)}`)
+    .join(', ');
+  const siguenFaltando = Math.max(0, oficial - cards.length);
+
+  if (fuentes) {
+    nota.textContent = `Se muestran ${fuentes} porque TCGdex aún no las tiene traducidas al español.`
+      + (siguenFaltando ? ` Siguen faltando ${plural(siguenFaltando, 'carta', 'cartas')} en cualquier idioma.` : '');
+    nota.hidden = false;
+  } else if (siguenFaltando) {
+    const verbo = siguenFaltando === 1 ? 'no está disponible' : 'no están disponibles';
+    nota.textContent = `${plural(siguenFaltando, 'carta', 'cartas')} de esta colección ${verbo} en ningún idioma todavía.`;
+    nota.hidden = false;
+  } else {
+    nota.hidden = true;
+  }
+
+  renderSetGrid();
+  actualizarProgresoSet();
+}
+
 /** Oculta progreso y filtros cuando no hay colección que enseñar. */
 function mostrarMandosSet(visible) {
   $('.progreso').hidden = !visible;
   $('.set-mandos').hidden = !visible;
-  if (!visible) $('#set-rapido-nota').hidden = true;
+  if (!visible) {
+    $('#set-rapido-nota').hidden = true;
+    $('#set-gap-nota').hidden = true;
+  }
 }
 
 function renderSetCabecera() {
@@ -308,11 +406,16 @@ function tarjeta(card) {
   fig.className = `carta${n ? ' is-mine' : ''}`;
   fig.dataset.id = card.id;
   fig.innerHTML = `
-    ${img
-      ? `<img src="${escape(img)}" alt="${escape(card.name)}" loading="lazy" decoding="async">`
-      : `<span class="carta-blank">🎴<small>${escape(card.localId)}</small></span>`}
-    ${n ? `<span class="carta-check">${n > 1 ? `×${n}` : '✓'}</span>` : ''}
-    <button class="carta-info" aria-label="Ver ficha de ${escape(card.name)}">ⓘ</button>
+    <div class="carta-media">
+      ${img
+        ? `<img src="${escape(img)}" alt="${escape(card.name)}" loading="lazy" decoding="async">`
+        : `<span class="carta-blank">🎴<small>${escape(card.localId)}</small></span>`}
+      ${n ? `<span class="carta-check">${n > 1 ? `×${n}` : '✓'}</span>` : ''}
+      ${card._langOrigen
+        ? `<span class="carta-idioma" title="Sin traducir al español todavía: se muestra en ${escape(nombreIdioma(card._langOrigen))}">${escape(card._langOrigen.toUpperCase())}</span>`
+        : ''}
+      <button class="carta-info" aria-label="Ver ficha de ${escape(card.name)}">ⓘ</button>
+    </div>
     <figcaption>
       <span class="carta-num">${escape(card.localId)}</span>
       <span class="carta-name">${escape(card.name)}</span>
@@ -320,15 +423,17 @@ function tarjeta(card) {
 
   fig.querySelector('.carta-info').addEventListener('click', (e) => {
     e.stopPropagation();
-    abrirCarta(card.id);
+    abrirCarta(card.id, card._langOrigen);
   });
 
   fig.addEventListener('click', () => {
     if (!modoRapido) {
-      abrirCarta(card.id);
+      abrirCarta(card.id, card._langOrigen);
       return;
     }
-    const ahora = store.alternar({ ...card, setId: setActual.id, setName: setActual.name });
+    const ahora = store.alternar({
+      ...card, setId: setActual.id, setName: setActual.name, lang: card._langOrigen || store.get().lang,
+    });
     refrescarTarjeta(fig, card);
     updateCounts();
     actualizarProgresoSet();
@@ -349,14 +454,17 @@ function refrescarTarjeta(fig, card) {
     const span = document.createElement('span');
     span.className = 'carta-check';
     span.textContent = n > 1 ? `×${n}` : '✓';
-    fig.append(span);
+    // Tiene que anclarse a la imagen (.carta-media), no a la figura entera:
+    // esa es la que tiene position:relative.
+    fig.querySelector('.carta-media').append(span);
   } else check?.remove();
 }
 
 /** Al marcar una carta suelta se pide su precio en segundo plano, sin ruido. */
 function pedirPrecioSuelto(id) {
   if (!store.precioCaducado(id)) return;
-  api.getCard(store.get().lang, id)
+  const lang = store.getCarta(id)?.lang || store.get().lang;
+  api.getCard(lang, id)
     .then((carta) => {
       store.setPrecio(id, carta?.pricing || null);
       actualizarProgresoSet();
@@ -366,15 +474,26 @@ function pedirPrecioSuelto(id) {
 
 /* ─────────────────────────── ficha de la carta ────────────────────────── */
 
-async function abrirCarta(id) {
+/**
+ * Abre la ficha de una carta.
+ *
+ * @param {string} id
+ * @param {string} [langOverride] con qué idioma pedirla si no es el activo:
+ *   para una carta ya en la colección se prueba primero con el suyo propio
+ *   (una de un set con huecos puede vivir en otro idioma); si no, con este;
+ *   si tampoco se da, con el idioma activo.
+ */
+async function abrirCarta(id, langOverride) {
   const sheet = $('#carta-sheet');
   const body = $('#carta-body');
   cartaAbierta = null;
   body.innerHTML = '<p class="placeholder"><span class="spinner"></span> Cargando carta…</p>';
   abrirHoja();
 
+  const lang = store.getCarta(id)?.lang || langOverride || store.get().lang;
   try {
-    const carta = await api.getCard(store.get().lang, id);
+    const carta = await api.getCard(lang, id);
+    carta._langMostrado = lang;
     cartaAbierta = carta;
     // La ficha completa trae precios frescos: aprovechamos y los guardamos.
     store.setPrecio(id, carta.pricing || null);
@@ -467,6 +586,11 @@ function wireArrastreHoja() {
 
   barra.addEventListener('pointerdown', (e) => {
     if (e.button) return;
+    // Si el toque empieza en la ✕, que sea un clic normal: capturar aquí el
+    // puntero reenviaría también el "click" sintetizado a esta barra (así
+    // funciona setPointerCapture con ratón/trackpad), y el botón dejaría de
+    // responder.
+    if (e.target.closest('[data-close-carta]')) return;
     inicioY = e.clientY;
     recorrido = 0;
     cuerpo.classList.add('is-dragging');
@@ -496,6 +620,58 @@ function wireArrastreHoja() {
 }
 
 /** Variantes que tiene esta carta; si el dato falta, al menos la normal. */
+/**
+ * Un SVG pequeño con la evolución del precio, sin librerías: solo hacen falta
+ * un par de líneas trazadas a mano. El área rellena es puro adorno para que
+ * se lea de un vistazo si sube o baja.
+ */
+function sparkline(puntos, ancho = 160, alto = 40) {
+  const pad = 3;
+  const precios = puntos.map((p) => p.precio);
+  const min = Math.min(...precios);
+  const max = Math.max(...precios);
+  const rango = max - min || 1;
+
+  const coords = puntos.map((p, i) => {
+    const x = puntos.length > 1 ? pad + (i / (puntos.length - 1)) * (ancho - pad * 2) : ancho / 2;
+    const y = alto - pad - ((p.precio - min) / rango) * (alto - pad * 2);
+    return [x, y];
+  });
+
+  const linea = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const base = alto - pad;
+  const area = `${linea} L${coords[coords.length - 1][0].toFixed(1)},${base} L${coords[0][0].toFixed(1)},${base} Z`;
+
+  return `<svg class="sparkline" viewBox="0 0 ${ancho} ${alto}" preserveAspectRatio="none" aria-hidden="true">
+    <path class="sparkline-area" d="${area}"></path>
+    <path class="sparkline-linea" d="${linea}"></path>
+  </svg>`;
+}
+
+/**
+ * Bloque de histórico de una variante: el gráfico más una línea con el primer
+ * y el último precio de la serie. Solo se pinta con dos puntos o más — con
+ * uno solo no hay línea que trazar y no diría nada que el precio de arriba no
+ * diga ya.
+ */
+function bloqueHistorial(id, variante) {
+  const serie = store.serieVariante(id, variante);
+  if (serie.length < 2) return '';
+
+  const primero = serie[0];
+  const ultimo = serie[serie.length - 1];
+  const clase = ultimo.precio > primero.precio ? 'es-subida' : ultimo.precio < primero.precio ? 'es-bajada' : '';
+  const fechaCorta = (f) => new Date(f).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+
+  return `
+    <div class="variante-historial ${clase}">
+      ${sparkline(serie)}
+      <span class="variante-historial-rango">
+        ${euros(primero.precio)} (${fechaCorta(primero.fecha)}) → <b>${euros(ultimo.precio)}</b>
+      </span>
+    </div>`;
+}
+
 function variantesDe(carta) {
   const disponibles = api.VARIANTES.filter((v) => carta.variants?.[v.key]);
   if (disponibles.length) return disponibles;
@@ -516,22 +692,32 @@ function renderCarta(carta) {
   const meta = [carta.rarity, carta.category === 'Pokemon' ? null : carta.category]
     .filter(Boolean).join(' · ');
 
-  const filasVariantes = variantesDe(carta).map((v) => {
+  const variantes = variantesDe(carta);
+  const tieneAlgunHistorial = variantes.some((v) => store.serieVariante(carta.id, v.key).length >= 2);
+
+  const filasVariantes = variantes.map((v) => {
     const precio = api.precioEuros(carta.pricing, v.key, referencia);
     const n = store.getCarta(carta.id)?.variantes?.[v.key] || 0;
     return `
       <div class="variante" data-variante="${v.key}">
-        <div class="variante-info">
-          <b>${v.label}${v.aprox && precio != null ? ' <span class="pill">aprox.</span>' : ''}</b>
-          <span>${precio != null ? euros(precio) : 'sin precio'}</span>
+        <div class="variante-top">
+          <div class="variante-info">
+            <b>${v.label}${v.aprox && precio != null ? ' <span class="pill">aprox.</span>' : ''}</b>
+            <span>${precio != null ? euros(precio) : 'sin precio'}</span>
+          </div>
+          <div class="stepper">
+            <button class="menos" aria-label="Quitar una">−</button>
+            <output>${n}</output>
+            <button class="mas" aria-label="Añadir una">+</button>
+          </div>
         </div>
-        <div class="stepper">
-          <button class="menos" aria-label="Quitar una">−</button>
-          <output>${n}</output>
-          <button class="mas" aria-label="Añadir una">+</button>
-        </div>
+        ${bloqueHistorial(carta.id, v.key)}
       </div>`;
   }).join('');
+
+  const notaHistorial = tieneAlgunHistorial ? '' : !store.tengo(carta.id)
+    ? '<p class="note">El histórico de precio solo se guarda de las cartas de tu colección. Márcala y la app empezará a llevar la cuenta.</p>'
+    : '<p class="note">Aún no hay histórico suficiente: cada vez que abras esta ficha o actualices precios se guarda el precio de ese día. Vuelve dentro de unos días.</p>';
 
   const cifras = cm ? api.REFERENCIAS.map((r) => {
     const valor = cm[r.key];
@@ -547,6 +733,9 @@ function renderCarta(carta) {
         : '<div class="ficha-img blank">Sin imagen en este idioma</div>'}
 
       <div class="ficha-info">
+        ${carta._langMostrado && carta._langMostrado !== store.get().lang
+          ? `<p class="note aviso">Esta carta todavía no está traducida al español en TCGdex: se muestra en ${escape(nombreIdioma(carta._langMostrado))}.</p>`
+          : ''}
         <h2>${escape(carta.name)}</h2>
         <p class="note">
           ${escape(carta.set?.name || '')} · ${escape(carta.localId)}${carta.set?.cardCount?.official ? `/${carta.set.cardCount.official}` : ''}
@@ -556,6 +745,7 @@ function renderCarta(carta) {
 
         <h3>¿Cuántas tienes?</h3>
         <div class="variantes">${filasVariantes}</div>
+        ${notaHistorial}
 
         <h3>¿Sale en un sobre?</h3>
         <div class="probabilidad"><p class="note"><span class="spinner"></span> Calculando…</p></div>
@@ -591,6 +781,7 @@ function renderCarta(carta) {
           rarity: carta.rarity,
           setId: carta.set?.id,
           setName: carta.set?.name,
+          lang: carta._langMostrado,
         },
         variante,
         actual + delta,
@@ -614,24 +805,41 @@ async function pintarProbabilidad(carta) {
   const caja = $('#carta-body .probabilidad');
   if (!caja || !carta.set?.id) return;
 
-  const lang = store.get().lang;
+  // Una carta que se muestra en un idioma de respaldo hay que contarla en ese
+  // mismo idioma: en el idioma activo puede que ni siquiera exista todavía.
+  const lang = carta._langMostrado || store.get().lang;
   let resultado;
   let mismaRareza = 0;
   let cardCount;
+  let corregido = false;
 
   try {
-    const [set, cuantas] = await Promise.all([
-      api.getSet(lang, carta.set.id),
-      api.contarPorRareza(lang, carta.set.id, carta.rarity),
-    ]);
+    // Si es la colección que ya está abierta, nos ahorramos pedirla otra vez.
+    const set = (setActual?.id === carta.set.id && setActual.cards) ? setActual : await api.getSet(lang, carta.set.id);
+    const cuantas = await api.contarPorRareza(lang, carta.set.id, carta.rarity);
     cardCount = set.cardCount;
     mismaRareza = cuantas;
+
+    // TCGdex omite del listado, idioma por idioma, las cartas que aún no
+    // tiene traducidas: en un set incompleto el recuento por rareza en ese
+    // idioma también sale corto. Se corrige por la proporción que falta en
+    // vez de dar una cifra que se sabe que es más baja que la real.
+    const oficial = set.cardCount?.official || 0;
+    const presentes = set.cards?.length || 0;
+    if (oficial > 0 && presentes > 0 && presentes < oficial * 0.98) {
+      mismaRareza = Math.round(cuantas * (oficial / presentes));
+      corregido = true;
+    }
+
     resultado = prob.calcular({
       rareza: carta.rarity,
-      mismaRareza: cuantas,
+      mismaRareza,
       cardCount: set.cardCount,
       tieneReverse: Boolean(carta.variants?.reverse),
     });
+    if (resultado && corregido) {
+      resultado.nota = `${resultado.nota ? `${resultado.nota} ` : ''}A esta colección le faltan cartas por traducir en este idioma: la cifra de rareza está corregida por proporción, no contada directamente.`;
+    }
   } catch {
     // Mientras se esperaba puede haberse cerrado la ficha o abierto otra carta.
     if (cartaAbierta?.id === carta.id) {
